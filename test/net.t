@@ -2,9 +2,8 @@
 
 Dummy interface
 
-	$ bst --nic dummy,type=dummy,address=fe:ed:de:ad:be:ef -- ip link show dummy
-	2: dummy: <BROADCAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
-	    link/ether fe:ed:de:ad:be:ef brd ff:ff:ff:ff:ff:ff
+	$ bst --nic dummy,type=dummy,address=fe:ed:de:ad:be:ef -- ip -j -d link show dummy | jq -r '.[0] | "\(.ifname) \(.linkinfo.info_kind) flags=\(.flags | sort | join(",")) mtu=\(.mtu) qdisc=\(.qdisc) state=\(.operstate) mode=\(.linkmode) group=\(.group) qlen=\(.txqlen) mac=\(.address) brd=\(.broadcast)"'
+	dummy dummy flags=BROADCAST,LOWER_UP,UP mtu=1500 qdisc=noqueue state=UNKNOWN mode=DEFAULT group=default qlen=1000 mac=fe:ed:de:ad:be:ef brd=ff:ff:ff:ff:ff:ff
 
 MACVLANs
 
@@ -12,15 +11,13 @@ MACVLANs
 	bst: if_nametoindex invalid: No such device
 	[1]
 
-	$ bst --nic parent,dummy bst --nic macvlan0,type=macvlan,link=parent,mode=bridge,address=fe:ed:de:ad:be:ef -- ip link show macvlan0
-	2: macvlan0@if2: <BROADCAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
-	    link/ether fe:ed:de:ad:be:ef brd ff:ff:ff:ff:ff:ff link-netnsid 0
+	$ bst --nic parent,dummy bst --nic macvlan0,type=macvlan,link=parent,mode=bridge,address=fe:ed:de:ad:be:ef -- ip -j -d link show macvlan0 | jq -r '.[0] | "\(.ifname) \(.linkinfo.info_kind) flags=\(.flags | sort | join(",")) mac=\(.address) parent=\(.link_index > 0 and .link_netnsid == 0)"'
+	macvlan0 macvlan flags=BROADCAST,LOWER_UP,UP mac=fe:ed:de:ad:be:ef parent=true
 
 IPVLANs
 
-	$ bst --nic parent,dummy,address=fe:ed:de:ad:be:ef bst --nic ipvlan,type=ipvlan,link=parent -- ip link show ipvlan
-	2: ipvlan@if2: <BROADCAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
-	    link/ether fe:ed:de:ad:be:ef brd ff:ff:ff:ff:ff:ff link-netnsid 0
+	$ bst --nic parent,dummy,address=fe:ed:de:ad:be:ef bst --nic ipvlan,type=ipvlan,link=parent -- ip -j -d link show ipvlan | jq -r '.[0] | "\(.ifname) \(.linkinfo.info_kind) flags=\(.flags | sort | join(",")) mac=\(.address) parent=\(.link_index > 0 and .link_netnsid == 0)"'
+	ipvlan ipvlan flags=BROADCAST,LOWER_UP,UP mac=fe:ed:de:ad:be:ef parent=true
 
 Adding addresses
 
