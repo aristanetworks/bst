@@ -132,6 +132,13 @@ endif
 
 executable('bst', bst_sources, install: true, dependencies: [libdbus])
 
+if get_option('tests')
+	executable('bst-net-test', bst_sources + ['test/net_if_add_wrap.c'],
+		link_args: ['-Wl,--wrap=net_if_add'],
+		install: false,
+		dependencies: [libdbus])
+endif
+
 if not get_option('no-setcap-or-suid')
 	capabilities = {
 		'bst': [

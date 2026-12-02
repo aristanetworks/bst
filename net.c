@@ -228,8 +228,10 @@ int net_if_add(int sockfd, const struct nic_options *nicopts)
 	pkt.hdr->nlhdr.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_EXCL | NLM_F_CREATE;
 
 	nlpkt_add_attr(&pkt, IFLA_NET_NS_PID, nicopts->netns_pid);
-	if (!nicopts->rename) {
+	if (nicopts->rename_from[0] == '\0') {
 		nlpkt_add_attr_nstr(&pkt, IFLA_IFNAME, nicopts->name);
+	} else {
+		nlpkt_add_attr_nstr(&pkt, IFLA_IFNAME, nicopts->rename_from);
 	}
 
 	static struct ether_addr zeromac;
