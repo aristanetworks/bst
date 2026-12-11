@@ -5,6 +5,22 @@ Dummy interface
 	$ bst --nic dummy,type=dummy,address=fe:ed:de:ad:be:ef -- ip -j -d link show dummy | jq -r '.[0] | "\(.ifname) \(.linkinfo.info_kind) flags=\(.flags | sort | join(",")) mtu=\(.mtu) qdisc=\(.qdisc) state=\(.operstate) mode=\(.linkmode) group=\(.group) qlen=\(.txqlen) mac=\(.address) brd=\(.broadcast)"'
 	dummy dummy flags=BROADCAST,LOWER_UP,UP mtu=1500 qdisc=noqueue state=UNKNOWN mode=DEFAULT group=default qlen=1000 mac=fe:ed:de:ad:be:ef brd=ff:ff:ff:ff:ff:ff
 
+Interface names already used in the parent network namespace
+
+	$ bst --nic veth1,type=dummy --nic dummy1,type=dummy --nic abcdefghijklmno,type=dummy -- bst --nic veth1,type=veth,address=02:00:00:00:00:11 --nic dummy1,type=dummy,address=02:00:00:00:00:12 --nic abcdefghijklmno,type=dummy,address=02:00:00:00:00:13 --ip 192.0.2.1/24,dev=veth1 --route dst=198.51.100.0/24,gateway=192.0.2.2,dev=veth1 -- sh -ec '
+	> links=$(ip -j -d link show)
+	> printf "%s\n" "$links" | jq -e --arg mac 02:00:00:00:00:11 "any(.[]; .ifname == \"veth1\" and .linkinfo.info_kind == \"veth\" and .address == \$mac and (.flags | index(\"UP\") != null))"
+	> printf "%s\n" "$links" | jq -e --arg mac 02:00:00:00:00:12 "any(.[]; .ifname == \"dummy1\" and .linkinfo.info_kind == \"dummy\" and .address == \$mac and (.flags | index(\"UP\") != null))"
+	> printf "%s\n" "$links" | jq -e --arg mac 02:00:00:00:00:13 "any(.[]; .ifname == \"abcdefghijklmno\" and .linkinfo.info_kind == \"dummy\" and .address == \$mac and (.flags | index(\"UP\") != null))"
+	> ip -j addr show veth1 | jq -e "any(.[0].addr_info[]; .family == \"inet\" and .local == \"192.0.2.1\" and .prefixlen == 24)"
+	> ip -j route show 198.51.100.0/24 | jq -e "any(.[]; .dst == \"198.51.100.0/24\" and .gateway == \"192.0.2.2\" and .dev == \"veth1\")"
+	> '
+	true
+	true
+	true
+	true
+	true
+
 MACVLANs
 
 	$ bst --nic invalid,type=macvlan,link=invalid,address=fe:ed:de:ad:be:ef -- false
