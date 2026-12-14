@@ -25,7 +25,7 @@ struct ipvlan {
 struct nic_options {
 	char type[16];
 	char name[IF_NAMESIZE];
-	bool rename;
+	char rename_from[IF_NAMESIZE];
 	unsigned link_idx;
 	pid_t netns_pid;
 	struct ether_addr address;

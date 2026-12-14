@@ -149,6 +149,7 @@ static void burn_uidmap_gidmap(pid_t child_pid, id_map uid_desired, id_map gid_d
 static void create_nics(pid_t child_pid, struct nic_options *nics, size_t nnics)
 {
 	bool needs_rename = false;
+	unsigned next_temp_name = 0;
 
 	with_capable(BST_CAP_NET_ADMIN) {
 		int rtnl = init_rtnetlink_socket();
@@ -158,12 +159,35 @@ static void create_nics(pid_t child_pid, struct nic_options *nics, size_t nnics)
 			if (net_if_add(rtnl, &nics[i]) == -1) {
 				switch (errno) {
 				case EEXIST:
-					/* Emprirically, on some older kernels, creating a named
-					   interface via netlink in a child netns fails if the name if
-					   already taken in the current netns. To remedy this, we let
-					   the kernel pick a default name for the interface, then
-					   rename it from the target netns. */
-					nics[i].rename = true;
+					/* Some older kernels reject a named interface when its name
+					   is already taken in the current netns. Create it with a
+					   unique temporary name, then rename it in the target netns. */
+					for (;;) {
+						if (next_temp_name == UINT_MAX) {
+							errx(1, "if_add: temporary interface name space exhausted");
+						}
+
+						char temp_name[IF_NAMESIZE];
+						int len = snprintf(temp_name, sizeof (temp_name), "bst%u", next_temp_name++);
+						if (len < 0 || (size_t)len >= sizeof (temp_name)) {
+							errx(1, "if_add: temporary interface name is too long");
+						}
+
+						bool requested_name = false;
+						for (size_t j = 0; j < nnics; ++j) {
+							if (strcmp(temp_name, nics[j].name) == 0) {
+								requested_name = true;
+								break;
+							}
+						}
+						if (requested_name || if_nametoindex(temp_name) != 0) {
+							continue;
+						}
+
+						strlcpy(nics[i].rename_from, temp_name, sizeof (nics[i].rename_from));
+						break;
+					}
+
 					needs_rename = true;
 					if (net_if_add(rtnl, &nics[i]) == 0) {
 						break;
@@ -205,11 +229,16 @@ static void create_nics(pid_t child_pid, struct nic_options *nics, size_t nnics)
 			int rtnl = init_rtnetlink_socket();
 
 			for (size_t i = 0; i < nnics; ++i) {
-				if (!nics[i].rename) {
+				if (nics[i].rename_from[0] == '\0') {
 					continue;
 				}
 
-				net_if_rename(rtnl, (int)i + 2, nics[i].name);
+				unsigned int link = if_nametoindex(nics[i].rename_from);
+				if (link == 0) {
+					err(1, "if_nametoindex %.*s", IF_NAMESIZE, nics[i].rename_from);
+				}
+
+				net_if_rename(rtnl, (int)link, nics[i].name);
 			}
 
 			close(rtnl);
